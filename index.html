@@ -1,0 +1,1262 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>单词贪吃蛇 · 沪教版小学英语</title>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    margin: 0; padding: 0; width: 100%; height: 100%;
+    overflow: hidden; touch-action: none; user-select: none;
+    font-family: 'Comic Sans MS', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+    background: #87CEEB;
+  }
+  #app { position: fixed; inset: 0; }
+  #canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+
+  /* ---------- HUD ---------- */
+  #hud {
+    position: fixed; top: 0; left: 0; right: 0;
+    padding: 8px 12px 10px;
+    background: linear-gradient(to bottom, rgba(255,255,255,0.96), rgba(255,255,255,0.78));
+    border-bottom: 4px solid #FFD93D;
+    z-index: 10; pointer-events: none;
+    box-shadow: 0 4px 12px rgba(0,0,0,0.12);
+  }
+  #hud.hidden { display: none; }
+  .hud-row {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 8px; margin-bottom: 4px;
+  }
+  .hud-item {
+    font-size: 15px; font-weight: bold; color: #333;
+    background: #FFF7D6; border-radius: 14px;
+    padding: 4px 10px; white-space: nowrap;
+    border: 2px solid #FFE07A;
+  }
+  #wordProgress {
+    justify-content: center; flex-wrap: wrap;
+    min-height: 38px; gap: 2px;
+  }
+  .progress-letter {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 30px; height: 30px; margin: 1px;
+    border-radius: 50%; background: #E0E0E0; color: #999;
+    font-weight: bold; font-size: 17px; transition: all 0.18s;
+  }
+  .progress-letter.collected { background: #4CAF50; color: #fff; transform: scale(1.08); }
+  .progress-letter.current {
+    background: #FFD93D; color: #333;
+    box-shadow: 0 0 14px #FFD93D; animation: pulse 0.8s infinite;
+  }
+  @keyframes pulse { 0%,100% { transform: scale(1); } 50% { transform: scale(1.18); } }
+  .lives { font-size: 20px; letter-spacing: 2px; }
+  .ach-mini { display: flex; gap: 3px; font-size: 18px; }
+
+  /* ---------- 覆盖层 ---------- */
+  .overlay {
+    position: fixed; inset: 0; z-index: 20;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    background: rgba(20, 40, 60, 0.55); backdrop-filter: blur(5px);
+    padding: 20px; text-align: center;
+  }
+  .overlay.hidden { display: none; }
+  .panel {
+    background: #FFFDF5; border: 6px solid #FFD93D; border-radius: 28px;
+    padding: 28px 24px; max-width: 420px; width: 100%;
+    box-shadow: 0 12px 40px rgba(0,0,0,0.3);
+    animation: popIn 0.25s ease-out;
+  }
+  @keyframes popIn { 0% { transform: scale(0.85); opacity: 0; } 100% { transform: scale(1); opacity: 1; } }
+  .panel h1 { margin: 0 0 6px; font-size: 30px; color: #E65100; }
+  .panel h2 { margin: 0 0 14px; font-size: 22px; color: #2E7D32; }
+  .panel p { margin: 6px 0; font-size: 16px; color: #555; }
+  .panel .big { font-size: 26px; font-weight: bold; color: #E65100; }
+  .btn {
+    display: inline-block; margin: 8px 6px 0;
+    padding: 13px 34px; font-size: 20px; font-weight: bold;
+    border: none; border-radius: 30px; cursor: pointer;
+    background: linear-gradient(135deg, #FFD93D, #FF8C42);
+    color: #fff; font-family: inherit;
+    box-shadow: 0 6px 0 #C06014, 0 8px 16px rgba(0,0,0,0.2);
+    transition: transform 0.08s;
+  }
+  .btn:active { transform: translateY(4px); box-shadow: 0 2px 0 #C06014; }
+  .btn.secondary {
+    background: linear-gradient(135deg, #4FC3F7, #29B6F6);
+    box-shadow: 0 6px 0 #0277BD, 0 8px 16px rgba(0,0,0,0.2);
+  }
+  .btn.secondary:active { box-shadow: 0 2px 0 #0277BD; }
+  .btn.hidden { display: none; }
+
+  /* ---------- 单词完成提示 ---------- */
+  #wordCompleteToast {
+    position: fixed; top: 50%; left: 50%;
+    transform: translate(-50%, -50%);
+    background: rgba(255,255,255,0.96);
+    border: 6px solid #4CAF50; border-radius: 24px;
+    padding: 18px 44px; text-align: center; z-index: 30;
+    box-shadow: 0 12px 36px rgba(0,0,0,0.3);
+    animation: popIn 0.28s ease-out;
+    pointer-events: none;
+  }
+  #wordCompleteToast.hidden { display: none; }
+  .wc-word { font-size: 46px; font-weight: bold; color: #2E7D32; letter-spacing: 4px; }
+  .wc-meaning { font-size: 22px; color: #666; margin-top: 4px; }
+
+  /* ---------- 错误提示 ---------- */
+  #errorToast {
+    position: fixed; top: 46%; left: 50%;
+    transform: translate(-50%, -50%);
+    background: rgba(229, 57, 53, 0.94); color: #fff;
+    font-size: 19px; font-weight: bold;
+    padding: 12px 26px; border-radius: 20px;
+    z-index: 31; pointer-events: none;
+    box-shadow: 0 8px 24px rgba(0,0,0,0.3);
+    opacity: 0; transition: opacity 0.15s;
+  }
+  #errorToast.show { opacity: 1; }
+  #errorToast.hidden { display: none; }
+
+  /* ---------- 成就弹窗 ---------- */
+  #achievementToast {
+    position: fixed; top: 20%; left: 50%;
+    transform: translateX(-50%);
+    background: linear-gradient(135deg, #FFF3C4, #FFE07A);
+    border: 5px solid #FFB300; border-radius: 22px;
+    padding: 14px 30px; text-align: center; z-index: 32;
+    box-shadow: 0 10px 30px rgba(0,0,0,0.28);
+    animation: achIn 0.35s ease-out;
+    pointer-events: none;
+  }
+  #achievementToast.hidden { display: none; }
+  @keyframes achIn { 0% { transform: translateX(-50%) scale(0.5) rotate(-8deg); opacity: 0; } 100% { transform: translateX(-50%) scale(1) rotate(0); opacity: 1; } }
+  .ach-icon { font-size: 42px; }
+  .ach-name { font-size: 18px; font-weight: bold; color: #8D4E00; margin-top: 2px; }
+
+  .hint { font-size: 13px; color: #888; margin-top: 10px; }
+</style>
+</head>
+<body>
+<div id="app">
+  <canvas id="canvas"></canvas>
+
+  <!-- HUD -->
+  <div id="hud" class="hidden">
+    <div class="hud-row">
+      <div class="hud-item">⭐ <span id="score">0</span></div>
+      <div class="hud-item">⏱ <span id="timer">00:00</span></div>
+      <div class="hud-item">📚 <span id="unitLabel">1-1</span></div>
+      <div class="hud-item">✅ <span id="completedCount">0</span></div>
+    </div>
+    <div class="hud-row" id="wordProgress"></div>
+    <div class="hud-row">
+      <div class="lives" id="lives">❤️❤️❤️</div>
+      <div class="ach-mini" id="achievementsMini"></div>
+    </div>
+  </div>
+
+  <!-- 开始界面 -->
+  <div id="menuScreen" class="overlay">
+    <div class="panel">
+      <h1>🐍 单词贪吃蛇</h1>
+      <p>沪教版小学英语 · 一年级起点</p>
+      <p>按字母顺序吃字母，拼出单词，蛇身就会变长！</p>
+      <button class="btn" id="btnStart">开始游戏</button>
+      <button class="btn secondary hidden" id="btnContinue">继续游戏</button>
+      <div class="hint">触控滑动屏幕控制方向 · 支持上下左右</div>
+    </div>
+  </div>
+
+  <!-- 过关界面 -->
+  <div id="unitCompleteScreen" class="overlay hidden">
+    <div class="panel">
+      <h2 id="ucTitle">🎉 过关！</h2>
+      <p>本关累计得分：<span class="big" id="ucScore">0</span></p>
+      <p>用时：<span id="ucTime">00:00</span></p>
+      <p>已完成单词：<span id="ucCompleted">0</span> 个</p>
+      <button class="btn" id="btnNextUnit">下一关 ▶</button>
+    </div>
+  </div>
+
+  <!-- 游戏结束界面 -->
+  <div id="gameOverScreen" class="overlay hidden">
+    <div class="panel">
+      <h2>💥 游戏结束</h2>
+      <p id="gameOverReason">错误次数用完</p>
+      <p>最终得分：<span class="big" id="goScore">0</span></p>
+      <p>用时：<span id="goTime">00:00</span></p>
+      <p>完成单词：<span id="goCompleted">0</span> 个</p>
+      <button class="btn" id="btnRestart">重新开始</button>
+    </div>
+  </div>
+
+  <!-- 单词完成提示 -->
+  <div id="wordCompleteToast" class="hidden">
+    <div class="wc-word" id="wcWord"></div>
+    <div class="wc-meaning" id="wcMeaning"></div>
+  </div>
+
+  <!-- 错误提示 -->
+  <div id="errorToast" class="hidden"></div>
+
+  <!-- 成就弹窗 -->
+  <div id="achievementToast" class="hidden">
+    <div class="ach-icon" id="achIcon">🥉</div>
+    <div class="ach-name" id="achName"></div>
+  </div>
+</div>
+
+<script>
+/* ============================================================
+   单词贪吃蛇 · 沪教版小学英语
+   规则：
+   - 每个单词独立 3 次错误
+   - 有身体时 3 错 → 炸最近单词身体，扣 10 分，进入修复模式
+   - 无身体时 3 错 → 游戏结束
+   - 修复模式：只重拼被炸单词，成功后当前单词字母重现，保留原进度
+   - 修复模式 3 错 → 游戏结束（最后补救失败）
+   - 完成单词 +10，炸身体 -10（分数不低于 0）
+   - 计时跨单元累计，修复不停表
+   - 成就：10 / 50 / 100 / 200 / 300 / 400 / 500...
+   ============================================================ */
+
+const CONFIG = {
+  snakeSpeed: 175,
+  snakeHeadRadius: 22,
+  letterRadius: 26,
+  letterSpeed: 26,
+  maxErrors: 3,
+  scorePerWord: 10,
+  scorePenalty: 10,
+  swipeThreshold: 30,
+  wordCompleteDelay: 1.7,
+  hudHeight: 150,
+};
+
+const WORD_COLORS = [
+  '#FF6B6B', '#4ECDC4', '#45B7D1', '#96CEB4', '#FFD93D',
+  '#DDA0DD', '#F7DC6F', '#82E0AA', '#F1948A', '#AED6F1',
+];
+
+const LETTER_COLORS = [
+  '#FF6B6B', '#4ECDC4', '#45B7D1', '#96CEB4', '#FFEAA7',
+  '#DDA0DD', '#98D8C8', '#F7DC6F', '#BB8FCE', '#85C1E9',
+  '#F8C471', '#82E0AA', '#F1948A', '#AED6F1', '#D7BDE2',
+];
+
+/* ---------- 词库（沪教版一年级上册样例，可扩展） ---------- */
+const WORD_BANK = [
+  {
+    grade: 1, volume: '上册', unit: 1, title: 'Hello',
+    words: [
+      { word: 'hello', meaning: '你好' },
+      { word: 'hi', meaning: '嗨' },
+      { word: 'goodbye', meaning: '再见' },
+      { word: 'morning', meaning: '早上' },
+      { word: 'afternoon', meaning: '下午' },
+    ],
+  },
+  {
+    grade: 1, volume: '上册', unit: 2, title: 'Give me a book',
+    words: [
+      { word: 'give', meaning: '给' },
+      { word: 'book', meaning: '书' },
+      { word: 'please', meaning: '请' },
+      { word: 'thank', meaning: '感谢' },
+      { word: 'you', meaning: '你' },
+    ],
+  },
+  {
+    grade: 1, volume: '上册', unit: 3, title: 'My face',
+    words: [
+      { word: 'face', meaning: '脸' },
+      { word: 'eye', meaning: '眼睛' },
+      { word: 'ear', meaning: '耳朵' },
+      { word: 'nose', meaning: '鼻子' },
+      { word: 'mouth', meaning: '嘴巴' },
+    ],
+  },
+  {
+    grade: 1, volume: '上册', unit: 4, title: 'My body',
+    words: [
+      { word: 'body', meaning: '身体' },
+      { word: 'hand', meaning: '手' },
+      { word: 'arm', meaning: '手臂' },
+      { word: 'leg', meaning: '腿' },
+      { word: 'foot', meaning: '脚' },
+    ],
+  },
+  {
+    grade: 1, volume: '上册', unit: 5, title: 'My family',
+    words: [
+      { word: 'family', meaning: '家庭' },
+      { word: 'father', meaning: '爸爸' },
+      { word: 'mother', meaning: '妈妈' },
+      { word: 'brother', meaning: '兄弟' },
+      { word: 'sister', meaning: '姐妹' },
+    ],
+  },
+  {
+    grade: 1, volume: '上册', unit: 6, title: 'My friends',
+    words: [
+      { word: 'friend', meaning: '朋友' },
+      { word: 'she', meaning: '她' },
+      { word: 'he', meaning: '他' },
+      { word: 'is', meaning: '是' },
+      { word: 'my', meaning: '我的' },
+    ],
+  },
+];
+
+const ACHIEVEMENT_THRESHOLDS = [10, 50, 100, 200, 300, 400, 500, 600, 700, 800, 900, 1000];
+
+/* ---------- 全局状态 ---------- */
+const state = {
+  screen: 'menu',
+  score: 0,
+  elapsed: 0,
+  totalCompleted: 0,
+  achievements: [],
+  currentUnitIndex: 0,
+  bodyWords: [],
+  wordQueue: [],
+
+  activeWord: '',
+  activeMeaning: '',
+  activeIndex: 0,
+  activeErrors: 0,
+  activeLetters: [],
+
+  repairWord: null,
+  repairIndex: 0,
+  repairErrors: 0,
+  repairLetters: [],
+
+  suspendedWord: '',
+  suspendedIndex: 0,
+  suspendedMeaning: '',
+
+  snake: { x: 0, y: 0, dx: 1, dy: 0, trail: [] },
+  effects: [],
+  lastTime: 0,
+  wordCompleteTimer: 0,
+};
+
+/* ---------- Canvas ---------- */
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d');
+let W = 0, H = 0, DPR = 1;
+const BG_DECOR = [];
+
+function initBackground() {
+  BG_DECOR.length = 0;
+  for (let i = 0; i < 18; i++) {
+    BG_DECOR.push({
+      x: Math.random(), y: Math.random(),
+      r: 18 + Math.random() * 46,
+      color: ['rgba(255,255,255,0.28)', 'rgba(255,255,200,0.28)', 'rgba(200,255,255,0.28)'][Math.floor(Math.random() * 3)],
+    });
+  }
+}
+
+function resize() {
+  DPR = window.devicePixelRatio || 1;
+  W = window.innerWidth;
+  H = window.innerHeight;
+  canvas.width = W * DPR;
+  canvas.height = H * DPR;
+  canvas.style.width = W + 'px';
+  canvas.style.height = H + 'px';
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  if (state.snake) {
+    state.snake.x = Math.max(30, Math.min(W - 30, state.snake.x));
+    state.snake.y = Math.max(CONFIG.hudHeight + 30, Math.min(H - 30, state.snake.y));
+  }
+}
+window.addEventListener('resize', resize);
+
+/* ---------- 音频 ---------- */
+let audioCtx = null;
+function ensureAudio() {
+  if (!audioCtx) {
+    try { audioCtx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) {}
+  }
+  if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+}
+function playTone(freq, duration, type = 'sine', volume = 0.18) {
+  if (!audioCtx) return;
+  try {
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = type;
+    osc.frequency.value = freq;
+    gain.gain.setValueAtTime(volume, audioCtx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
+    osc.connect(gain).connect(audioCtx.destination);
+    osc.start();
+    osc.stop(audioCtx.currentTime + duration);
+  } catch (e) {}
+}
+function playErrorSound() { playTone(180, 0.18, 'sawtooth', 0.2); }
+function playSuccessSound() {
+  playTone(523, 0.1, 'sine', 0.16);
+  setTimeout(() => playTone(659, 0.1, 'sine', 0.16), 90);
+  setTimeout(() => playTone(784, 0.16, 'sine', 0.18), 180);
+}
+function playExplosionSound() {
+  playTone(160, 0.25, 'square', 0.22);
+  setTimeout(() => playTone(90, 0.35, 'sawtooth', 0.2), 80);
+}
+function playUnitSound() {
+  [523, 659, 784, 1047].forEach((f, i) => setTimeout(() => playTone(f, 0.18, 'sine', 0.17), i * 130));
+}
+
+/* ---------- TTS ---------- */
+let ttsReady = false;
+function initTTS() {
+  if (!('speechSynthesis' in window) || ttsReady) return;
+  try {
+    const u = new SpeechSynthesisUtterance('');
+    u.volume = 0;
+    window.speechSynthesis.speak(u);
+    ttsReady = true;
+  } catch (e) {}
+}
+function speakWord(word) {
+  if (!('speechSynthesis' in window)) return;
+  try {
+    window.speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(word);
+    u.lang = 'en-US';
+    u.rate = 0.85;
+    u.pitch = 1.1;
+    window.speechSynthesis.speak(u);
+  } catch (e) {}
+}
+
+/* ---------- 工具 ---------- */
+function shuffle(arr) {
+  for (let i = arr.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+  return arr;
+}
+function formatTime(sec) {
+  const m = Math.floor(sec / 60);
+  const s = Math.floor(sec % 60);
+  return String(m).padStart(2, '0') + ':' + String(s).padStart(2, '0');
+}
+function getAchievementIcon(t) {
+  if (t === 10) return '🥉';
+  if (t === 50) return '🥈';
+  if (t === 100) return '🥇';
+  if (t === 200) return '💎';
+  if (t === 300) return '👑';
+  if (t === 400) return '🏆';
+  return '🌟';
+}
+function getAchievementName(t) {
+  if (t === 10) return '初出茅庐';
+  if (t === 50) return '小有名气';
+  if (t === 100) return '百词斩';
+  if (t === 200) return '词汇达人';
+  if (t === 300) return '拼写大师';
+  if (t === 400) return '单词之王';
+  return t + '词纪念';
+}
+
+/* ---------- HUD ---------- */
+let lastTimerText = '';
+function updateTimerDisplay() {
+  const t = formatTime(state.elapsed);
+  if (t !== lastTimerText) {
+    lastTimerText = t;
+    const el = document.getElementById('timer');
+    if (el) el.textContent = t;
+  }
+}
+function updateHUD() {
+  document.getElementById('score').textContent = state.score;
+  document.getElementById('completedCount').textContent = state.totalCompleted;
+
+  const unit = WORD_BANK[state.currentUnitIndex];
+  document.getElementById('unitLabel').textContent = unit
+    ? `${unit.grade}年级${unit.volume} U${unit.unit}`
+    : '--';
+
+  const isRepair = state.screen === 'repair';
+  const word = isRepair ? state.repairWord : state.activeWord;
+  const idx = isRepair ? state.repairIndex : state.activeIndex;
+  const errors = isRepair ? state.repairErrors : state.activeErrors;
+
+  const progressEl = document.getElementById('wordProgress');
+  progressEl.innerHTML = '';
+  if (word) {
+    for (let i = 0; i < word.length; i++) {
+      const span = document.createElement('span');
+      let cls = 'progress-letter';
+      if (i < idx) cls += ' collected';
+      else if (i === idx) cls += ' current';
+      span.className = cls;
+      span.textContent = word[i].toUpperCase();
+      progressEl.appendChild(span);
+    }
+  }
+
+  const livesEl = document.getElementById('lives');
+  let livesHtml = '';
+  for (let i = 0; i < CONFIG.maxErrors; i++) {
+    livesHtml += i < (CONFIG.maxErrors - errors) ? '❤️' : '🖤';
+  }
+  livesEl.innerHTML = livesHtml;
+
+  const achEl = document.getElementById('achievementsMini');
+  achEl.innerHTML = state.achievements.map(t => `<span>${getAchievementIcon(t)}</span>`).join('');
+}
+
+/* ---------- 提示 ---------- */
+function showErrorToast(msg) {
+  const el = document.getElementById('errorToast');
+  el.textContent = msg;
+  el.classList.remove('hidden');
+  el.classList.add('show');
+  clearTimeout(el._timer);
+  el._timer = setTimeout(() => {
+    el.classList.remove('show');
+    el.classList.add('hidden');
+  }, 1200);
+}
+function showWordComplete(word, meaning) {
+  const el = document.getElementById('wordCompleteToast');
+  document.getElementById('wcWord').textContent = word.toUpperCase();
+  document.getElementById('wcMeaning').textContent = meaning || '';
+  el.classList.remove('hidden');
+}
+function hideWordComplete() {
+  document.getElementById('wordCompleteToast').classList.add('hidden');
+}
+function showAchievementToast(t) {
+  const el = document.getElementById('achievementToast');
+  document.getElementById('achIcon').textContent = getAchievementIcon(t);
+  document.getElementById('achName').textContent = getAchievementName(t);
+  el.classList.remove('hidden');
+  clearTimeout(el._timer);
+  el._timer = setTimeout(() => el.classList.add('hidden'), 2200);
+  playUnitSound();
+}
+
+/* ---------- 字母生成 ---------- */
+function findSpawnPosition(existing) {
+  const pad = 50;
+  const top = CONFIG.hudHeight + pad;
+  const bottom = H - pad;
+  const left = pad;
+  const right = W - pad;
+
+  for (let attempt = 0; attempt < 60; attempt++) {
+    const x = left + Math.random() * Math.max(1, right - left);
+    const y = top + Math.random() * Math.max(1, bottom - top);
+    let ok = true;
+    if (Math.hypot(x - state.snake.x, y - state.snake.y) < 130) ok = false;
+    if (ok) {
+      for (const l of existing) {
+        if (Math.hypot(x - l.x, y - l.y) < 88) { ok = false; break; }
+      }
+    }
+    if (ok) return { x, y };
+  }
+  return {
+    x: left + Math.random() * Math.max(1, right - left),
+    y: top + Math.random() * Math.max(1, bottom - top),
+  };
+}
+
+function spawnLetters(word, startIndex) {
+  const letters = [];
+  for (let i = startIndex; i < word.length; i++) {
+    const pos = findSpawnPosition(letters);
+    letters.push({
+      char: word[i],
+      x: pos.x,
+      y: pos.y,
+      vx: (Math.random() - 0.5) * 2 * CONFIG.letterSpeed,
+      vy: (Math.random() - 0.5) * 2 * CONFIG.letterSpeed,
+      radius: CONFIG.letterRadius,
+      wobble: Math.random() * Math.PI * 2,
+      state: 'idle',
+      shakeTime: 0,
+      colorIdx: i,
+    });
+  }
+  return letters;
+}
+
+/* ---------- 游戏流程 ---------- */
+function newGame() {
+  state.score = 0;
+  state.elapsed = 0;
+  state.totalCompleted = 0;
+  state.achievements = [];
+  state.bodyWords = [];
+  state.effects = [];
+  state.currentUnitIndex = 0;
+  state.snake = { x: W / 2, y: H * 0.6, dx: 1, dy: 0, trail: [] };
+  state.activeWord = '';
+  state.activeIndex = 0;
+  state.activeErrors = 0;
+  state.activeLetters = [];
+  state.repairWord = null;
+  state.repairLetters = [];
+  state.screen = 'playing';
+
+  document.getElementById('menuScreen').classList.add('hidden');
+  document.getElementById('gameOverScreen').classList.add('hidden');
+  document.getElementById('unitCompleteScreen').classList.add('hidden');
+  document.getElementById('hud').classList.remove('hidden');
+  hideWordComplete();
+
+  startUnit(0);
+  updateHUD();
+}
+
+function startUnit(index) {
+  state.currentUnitIndex = index;
+  const unit = WORD_BANK[index];
+  state.wordQueue = shuffle([...unit.words]);
+  state.screen = 'playing';
+  nextWord();
+}
+
+function nextWord() {
+  hideWordComplete();
+
+  if (state.wordQueue.length === 0) {
+    unitComplete();
+    return;
+  }
+  const next = state.wordQueue.shift();
+  state.activeWord = next.word;
+  state.activeMeaning = next.meaning || '';
+  state.activeIndex = 0;
+  state.activeErrors = 0;
+  state.activeLetters = spawnLetters(next.word, 0);
+  state.screen = 'playing';
+  updateHUD();
+}
+
+function finishWord() {
+  const word = state.activeWord;
+  const meaning = state.activeMeaning;
+
+  state.bodyWords.push(word);
+  state.score += CONFIG.scorePerWord;
+  state.totalCompleted++;
+
+  playSuccessSound();
+  speakWord(word);
+  showWordComplete(word, meaning);
+  checkAchievements();
+
+  state.screen = 'wordComplete';
+  state.wordCompleteTimer = CONFIG.wordCompleteDelay;
+  updateHUD();
+}
+
+function checkAchievements() {
+  for (const t of ACHIEVEMENT_THRESHOLDS) {
+    if (state.totalCompleted >= t && !state.achievements.includes(t)) {
+      state.achievements.push(t);
+      showAchievementToast(t);
+    }
+  }
+}
+
+function explodeBody() {
+  const word = state.bodyWords.pop();
+  state.score = Math.max(0, state.score - CONFIG.scorePenalty);
+
+  state.suspendedWord = state.activeWord;
+  state.suspendedIndex = state.activeIndex;
+  state.suspendedMeaning = state.activeMeaning;
+
+  state.activeLetters = [];
+
+  const trail = state.snake.trail;
+  const segDist = 95;
+  const pos = getPointAlongTrail(trail, segDist);
+  if (pos) triggerExplosion(pos.x, pos.y);
+
+  state.screen = 'repair';
+  state.repairWord = word;
+  state.repairIndex = 0;
+  state.repairErrors = 0;
+  state.repairLetters = spawnLetters(word, 0);
+
+  playExplosionSound();
+  showErrorToast('身体炸掉啦！修复 ' + word);
+  updateHUD();
+}
+
+function finishRepair() {
+  state.bodyWords.push(state.repairWord);
+
+  state.activeWord = state.suspendedWord;
+  state.activeIndex = state.suspendedIndex;
+  state.activeMeaning = state.suspendedMeaning;
+  state.activeErrors = 0;
+
+  state.activeLetters = spawnLetters(state.activeWord, state.activeIndex);
+
+  state.repairWord = null;
+  state.repairIndex = 0;
+  state.repairErrors = 0;
+  state.repairLetters = [];
+
+  state.screen = 'playing';
+  playSuccessSound();
+  showErrorToast('修复成功！继续拼 ' + state.activeWord);
+  updateHUD();
+}
+
+function unitComplete() {
+  state.screen = 'unitComplete';
+  saveProgress();
+  playUnitSound();
+
+  const unit = WORD_BANK[state.currentUnitIndex];
+  document.getElementById('ucTitle').textContent =
+    `🎉 ${unit.grade}年级${unit.volume} Unit ${unit.unit} 过关！`;
+  document.getElementById('ucScore').textContent = state.score;
+  document.getElementById('ucTime').textContent = formatTime(state.elapsed);
+  document.getElementById('ucCompleted').textContent = state.totalCompleted;
+  document.getElementById('unitCompleteScreen').classList.remove('hidden');
+}
+
+function nextUnit() {
+  document.getElementById('unitCompleteScreen').classList.add('hidden');
+  state.currentUnitIndex++;
+  if (state.currentUnitIndex >= WORD_BANK.length) {
+    gameOver('全部通关！太厉害了！');
+    return;
+  }
+  startUnit(state.currentUnitIndex);
+  updateHUD();
+}
+
+function gameOver(reason) {
+  state.screen = 'gameOver';
+  saveProgress();
+
+  document.getElementById('gameOverReason').textContent = reason;
+  document.getElementById('goScore').textContent = state.score;
+  document.getElementById('goTime').textContent = formatTime(state.elapsed);
+  document.getElementById('goCompleted').textContent = state.totalCompleted;
+  document.getElementById('gameOverScreen').classList.remove('hidden');
+  document.getElementById('hud').classList.add('hidden');
+  hideWordComplete();
+}
+
+/* ---------- 碰撞与收集 ---------- */
+function checkCollisions() {
+  if (state.screen !== 'playing' && state.screen !== 'repair') return;
+
+  const s = state.snake;
+  const isRepair = state.screen === 'repair';
+  const letters = isRepair ? state.repairLetters : state.activeLetters;
+  const word = isRepair ? state.repairWord : state.activeWord;
+  const nextIdx = isRepair ? state.repairIndex : state.activeIndex;
+  if (!word || nextIdx >= word.length) return;
+  const expected = word[nextIdx];
+
+  for (const l of letters) {
+    if (l.state !== 'idle') continue;
+    const dist = Math.hypot(s.x - l.x, s.y - l.y);
+    if (dist < CONFIG.snakeHeadRadius * 0.82 + l.radius * 0.85) {
+      if (l.char === expected) {
+        collectLetter(l);
+      } else {
+        wrongLetter(l, expected);
+      }
+      return;
+    }
+  }
+}
+
+function collectLetter(letter) {
+  letter.state = 'collected';
+  playTone(880, 0.1, 'sine', 0.16);
+
+  if (state.screen === 'repair') {
+    state.repairIndex++;
+    if (state.repairIndex >= state.repairWord.length) {
+      finishRepair();
+    }
+  } else {
+    state.activeIndex++;
+    if (state.activeIndex >= state.activeWord.length) {
+      finishWord();
+    }
+  }
+  updateHUD();
+}
+
+function wrongLetter(letter, expected) {
+  letter.state = 'shaking';
+  letter.shakeTime = 0.5;
+
+  const dx = letter.x - state.snake.x;
+  const dy = letter.y - state.snake.y;
+  const dist = Math.hypot(dx, dy) || 1;
+  letter.vx = (dx / dist) * 130;
+  letter.vy = (dy / dist) * 130;
+
+  playErrorSound();
+
+  if (state.screen === 'repair') {
+    state.repairErrors++;
+    if (state.repairErrors >= CONFIG.maxErrors) {
+      gameOver('修复失败，身体全没了');
+      return;
+    }
+  } else {
+    state.activeErrors++;
+    if (state.activeErrors >= CONFIG.maxErrors) {
+      if (state.bodyWords.length > 0) {
+        explodeBody();
+        return;
+      } else {
+        gameOver('错误次数用完');
+        return;
+      }
+    }
+  }
+
+  showErrorToast('现在要找 "' + expected.toUpperCase() + '" 哦');
+  updateHUD();
+}
+
+/* ---------- 蛇 ---------- */
+function updateSnake(dt) {
+  const s = state.snake;
+  s.x += s.dx * CONFIG.snakeSpeed * dt;
+  s.y += s.dy * CONFIG.snakeSpeed * dt;
+
+  const pad = CONFIG.snakeHeadRadius;
+  s.x = Math.max(pad, Math.min(W - pad, s.x));
+  s.y = Math.max(CONFIG.hudHeight + pad, Math.min(H - pad, s.y));
+
+  s.trail.unshift({ x: s.x, y: s.y });
+  if (s.trail.length > 420) s.trail.pop();
+}
+
+function setDirection(dx, dy) {
+  const s = state.snake;
+  if (s.dx === -dx && s.dy === -dy) return;
+  s.dx = dx;
+  s.dy = dy;
+}
+
+/* ---------- 字母更新 ---------- */
+function updateLetters(dt) {
+  const isRepair = state.screen === 'repair';
+  const letters = isRepair ? state.repairLetters : state.activeLetters;
+
+  for (const l of letters) {
+    if (l.state === 'collected') continue;
+
+    l.x += l.vx * dt;
+    l.y += l.vy * dt;
+    l.wobble += dt * 3;
+
+    const pad = l.radius + 10;
+    if (l.x < pad) { l.x = pad; l.vx = Math.abs(l.vx); }
+    if (l.x > W - pad) { l.x = W - pad; l.vx = -Math.abs(l.vx); }
+    if (l.y < CONFIG.hudHeight + pad) { l.y = CONFIG.hudHeight + pad; l.vy = Math.abs(l.vy); }
+    if (l.y > H - pad) { l.y = H - pad; l.vy = -Math.abs(l.vy); }
+
+    const speed = Math.hypot(l.vx, l.vy);
+    if (speed > CONFIG.letterSpeed * 2) {
+      l.vx *= 0.97;
+      l.vy *= 0.97;
+    }
+
+    if (l.state === 'shaking') {
+      l.shakeTime -= dt;
+      if (l.shakeTime <= 0) l.state = 'idle';
+    }
+  }
+}
+
+/* ---------- 特效 ---------- */
+function triggerExplosion(x, y) {
+  for (let i = 0; i < 32; i++) {
+    const angle = Math.random() * Math.PI * 2;
+    const speed = 100 + Math.random() * 220;
+    state.effects.push({
+      type: 'particle',
+      x, y,
+      vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * speed,
+      life: 0.6,
+      maxLife: 0.6,
+      color: ['#FF6B6B', '#FFD93D', '#FF8C42', '#FF4757'][Math.floor(Math.random() * 4)],
+      size: 4 + Math.random() * 7,
+    });
+  }
+}
+
+function updateEffects(dt) {
+  for (let i = state.effects.length - 1; i >= 0; i--) {
+    const e = state.effects[i];
+    e.life -= dt;
+    if (e.life <= 0) { state.effects.splice(i, 1); continue; }
+    e.x += e.vx * dt;
+    e.y += e.vy * dt;
+    e.vy += 320 * dt;
+  }
+}
+
+function drawEffects() {
+  for (const e of state.effects) {
+    const alpha = Math.max(0, e.life / e.maxLife);
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = e.color;
+    ctx.beginPath();
+    ctx.arc(e.x, e.y, e.size * alpha, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+}
+
+/* ---------- 绘制 ---------- */
+function drawBackground() {
+  const grad = ctx.createLinearGradient(0, 0, 0, H);
+  grad.addColorStop(0, '#87CEEB');
+  grad.addColorStop(0.55, '#B0E0E6');
+  grad.addColorStop(1, '#E0F7FA');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, W, H);
+
+  for (const d of BG_DECOR) {
+    ctx.beginPath();
+    ctx.arc(d.x * W, d.y * H, d.r, 0, Math.PI * 2);
+    ctx.fillStyle = d.color;
+    ctx.fill();
+  }
+}
+
+function drawLetters() {
+  const isRepair = state.screen === 'repair';
+  const letters = isRepair ? state.repairLetters : state.activeLetters;
+  const word = isRepair ? state.repairWord : state.activeWord;
+  const nextIdx = isRepair ? state.repairIndex : state.activeIndex;
+  const expected = word && nextIdx < word.length ? word[nextIdx] : '';
+
+  for (const l of letters) {
+    if (l.state === 'collected') continue;
+
+    const wobbleY = Math.sin(l.wobble) * 3;
+    const shakeX = l.state === 'shaking' ? Math.sin(Date.now() / 18) * 5 : 0;
+    const x = l.x + shakeX;
+    const y = l.y + wobbleY;
+
+    if (l.char === expected) {
+      ctx.save();
+      ctx.shadowColor = '#FFD700';
+      ctx.shadowBlur = 22;
+      ctx.beginPath();
+      ctx.arc(x, y, l.radius + 5, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(255, 215, 0, 0.35)';
+      ctx.fill();
+      ctx.restore();
+    }
+
+    ctx.beginPath();
+    ctx.arc(x, y, l.radius, 0, Math.PI * 2);
+    ctx.fillStyle = LETTER_COLORS[l.colorIdx % LETTER_COLORS.length];
+    ctx.fill();
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = 'rgba(255,255,255,0.85)';
+    ctx.stroke();
+
+    ctx.fillStyle = '#fff';
+    ctx.font = 'bold 28px Arial';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(l.char.toUpperCase(), x, y + 2);
+  }
+}
+
+function roundRect(x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.lineTo(x + w - r, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+  ctx.lineTo(x + w, y + h - r);
+  ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+  ctx.lineTo(x + r, y + h);
+  ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+  ctx.lineTo(x, y + r);
+  ctx.quadraticCurveTo(x, y, x + r, y);
+  ctx.closePath();
+}
+
+function getPointAlongTrail(trail, distance) {
+  if (!trail || trail.length < 2) return null;
+  let acc = 0;
+  for (let i = 0; i < trail.length - 1; i++) {
+    const a = trail[i], b = trail[i + 1];
+    const d = Math.hypot(b.x - a.x, b.y - a.y);
+    if (acc + d >= distance) {
+      const t = d === 0 ? 0 : (distance - acc) / d;
+      return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
+    }
+    acc += d;
+  }
+  return trail[trail.length - 1];
+}
+
+function drawWordBlock(x, y, word, index) {
+  ctx.font = 'bold 16px Arial';
+  const textW = ctx.measureText(word).width;
+  const w = Math.max(58, textW + 26);
+  const h = 34;
+  const r = 17;
+
+  roundRect(x - w / 2, y - h / 2, w, h, r);
+  ctx.fillStyle = WORD_COLORS[index % WORD_COLORS.length];
+  ctx.fill();
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = 'rgba(255,255,255,0.85)';
+  ctx.stroke();
+
+  ctx.fillStyle = '#fff';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(word, x, y + 1);
+}
+
+function drawSnake() {
+  const s = state.snake;
+  const segDist = 95;
+
+  for (let i = state.bodyWords.length - 1; i >= 0; i--) {
+    const word = state.bodyWords[i];
+    const distFromHead = (state.bodyWords.length - i) * segDist;
+    const pos = getPointAlongTrail(s.trail, distFromHead);
+    if (!pos) continue;
+    drawWordBlock(pos.x, pos.y, word, i);
+  }
+
+  drawSnakeHead(s.x, s.y, s.dx, s.dy);
+}
+
+function drawSnakeHead(x, y, dx, dy) {
+  const r = CONFIG.snakeHeadRadius;
+
+  ctx.beginPath();
+  ctx.arc(x, y, r, 0, Math.PI * 2);
+  ctx.fillStyle = '#4CAF50';
+  ctx.fill();
+  ctx.lineWidth = 4;
+  ctx.strokeStyle = '#2E7D32';
+  ctx.stroke();
+
+  const eyeOffset = 7;
+  const perpX = -dy, perpY = dx;
+  const e1x = x + dx * 6 + perpX * eyeOffset;
+  const e1y = y + dy * 6 + perpY * eyeOffset;
+  const e2x = x + dx * 6 - perpX * eyeOffset;
+  const e2y = y + dy * 6 - perpY * eyeOffset;
+
+  ctx.beginPath();
+  ctx.arc(e1x, e1y, 5.5, 0, Math.PI * 2);
+  ctx.arc(e2x, e2y, 5.5, 0, Math.PI * 2);
+  ctx.fillStyle = '#fff';
+  ctx.fill();
+
+  ctx.beginPath();
+  ctx.arc(e1x + dx * 2, e1y + dy * 2, 2.6, 0, Math.PI * 2);
+  ctx.arc(e2x + dx * 2, e2y + dy * 2, 2.6, 0, Math.PI * 2);
+  ctx.fillStyle = '#222';
+  ctx.fill();
+}
+
+function render() {
+  drawBackground();
+
+  if (state.screen === 'playing' || state.screen === 'repair' || state.screen === 'wordComplete') {
+    drawLetters();
+    drawSnake();
+    drawEffects();
+  }
+}
+
+/* ---------- 主循环 ---------- */
+function update(dt) {
+  if (state.screen === 'playing' || state.screen === 'repair' || state.screen === 'wordComplete') {
+    state.elapsed += dt;
+    updateTimerDisplay();
+  }
+
+  if (state.screen === 'wordComplete') {
+    state.wordCompleteTimer -= dt;
+    if (state.wordCompleteTimer <= 0) nextWord();
+    return;
+  }
+
+  if (state.screen === 'playing' || state.screen === 'repair') {
+    updateSnake(dt);
+    updateLetters(dt);
+    checkCollisions();
+    updateEffects(dt);
+  }
+}
+
+function loop(ts) {
+  const dt = Math.min((ts - (state.lastTime || ts)) / 1000, 0.05);
+  state.lastTime = ts;
+
+  if (state.screen === 'playing' || state.screen === 'repair' || state.screen === 'wordComplete') {
+    update(dt);
+  }
+  render();
+  requestAnimationFrame(loop);
+}
+
+/* ---------- 输入 ---------- */
+let touchStart = null;
+
+function handleStart(x, y) {
+  touchStart = { x, y };
+  ensureAudio();
+  initTTS();
+}
+
+function handleEnd(x, y) {
+  if (!touchStart) return;
+  const dx = x - touchStart.x;
+  const dy = y - touchStart.y;
+  touchStart = null;
+  if (Math.hypot(dx, dy) < CONFIG.swipeThreshold) return;
+
+  let nx, ny;
+  if (Math.abs(dx) > Math.abs(dy)) {
+    nx = dx > 0 ? 1 : -1;
+    ny = 0;
+  } else {
+    nx = 0;
+    ny = dy > 0 ? 1 : -1;
+  }
+  setDirection(nx, ny);
+}
+
+canvas.addEventListener('touchstart', (e) => {
+  e.preventDefault();
+  const t = e.touches[0];
+  handleStart(t.clientX, t.clientY);
+}, { passive: false });
+
+canvas.addEventListener('touchmove', (e) => { e.preventDefault(); }, { passive: false });
+
+canvas.addEventListener('touchend', (e) => {
+  e.preventDefault();
+  const t = e.changedTouches[0];
+  handleEnd(t.clientX, t.clientY);
+}, { passive: false });
+
+canvas.addEventListener('mousedown', (e) => handleStart(e.clientX, e.clientY));
+canvas.addEventListener('mouseup', (e) => handleEnd(e.clientX, e.clientY));
+
+/* ---------- 存档 ---------- */
+function saveProgress() {
+  try {
+    localStorage.setItem('wordSnakeSave', JSON.stringify({
+      score: state.score,
+      elapsed: state.elapsed,
+      totalCompleted: state.totalCompleted,
+      achievements: state.achievements,
+      currentUnitIndex: state.currentUnitIndex,
+      bodyWords: state.bodyWords,
+    }));
+  } catch (e) {}
+}
+
+function loadProgress() {
+  try {
+    const data = JSON.parse(localStorage.getItem('wordSnakeSave'));
+    if (!data) return null;
+    return data;
+  } catch (e) {
+    return null;
+  }
+}
+
+function continueGame() {
+  const data = loadProgress();
+  if (!data) { newGame(); return; }
+
+  state.score = data.score || 0;
+  state.elapsed = data.elapsed || 0;
+  state.totalCompleted = data.totalCompleted || 0;
+  state.achievements = data.achievements || [];
+  state.bodyWords = data.bodyWords || [];
+  state.currentUnitIndex = data.currentUnitIndex || 0;
+  state.snake = { x: W / 2, y: H * 0.6, dx: 1, dy: 0, trail: [] };
+  state.effects = [];
+
+  document.getElementById('menuScreen').classList.add('hidden');
+  document.getElementById('gameOverScreen').classList.add('hidden');
+  document.getElementById('unitCompleteScreen').classList.add('hidden');
+  document.getElementById('hud').classList.remove('hidden');
+  hideWordComplete();
+
+  startUnit(state.currentUnitIndex);
+  updateHUD();
+}
+
+/* ---------- 按钮 ---------- */
+document.getElementById('btnStart').addEventListener('click', () => {
+  ensureAudio();
+  initTTS();
+  localStorage.removeItem('wordSnakeSave');
+  newGame();
+});
+
+document.getElementById('btnContinue').addEventListener('click', () => {
+  ensureAudio();
+  initTTS();
+  continueGame();
+});
+
+document.getElementById('btnNextUnit').addEventListener('click', () => {
+  ensureAudio();
+  nextUnit();
+});
+
+document.getElementById('btnRestart').addEventListener('click', () => {
+  ensureAudio();
+  localStorage.removeItem('wordSnakeSave');
+  newGame();
+});
+
+/* ---------- 初始化 ---------- */
+function init() {
+  resize();
+  initBackground();
+  state.snake = { x: W / 2, y: H * 0.6, dx: 1, dy: 0, trail: [] };
+
+  const saved = loadProgress();
+  if (saved && saved.currentUnitIndex !== undefined) {
+    document.getElementById('btnContinue').classList.remove('hidden');
+  }
+
+  requestAnimationFrame(loop);
+}
+init();
+</script>
+</body>
+</html>
