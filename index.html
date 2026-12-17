@@ -146,7 +146,12 @@ main{touch-action:none;overscroll-behavior:none}section{max-width:min(91%,670px)
     const strData = await read('xl/sharedStrings.xml', true);
     const str = node => each(node, 't').filter(t => t.parentNode.localName !== 'rPh').map(t => t.textContent).join('');
     const shared = strData === null ? [] : each(xml(strData), 'si').map(str);
-    const lines = each(table, 'row').map(row => {
+    const lines = []; let nextRow = 1;
+    for (const row of each(table, 'row')) {
+      const rowNumber = Number(row.getAttribute('r')) || nextRow;
+      if (rowNumber > 6000 || rowNumber < nextRow) throw err('表格行数过多，或行号格式无效。');
+      while (nextRow++ < rowNumber) lines.push([]);
+
       const out = Array(7).fill('');
       for (const c of each(row, 'c')) {
         const col = /^([A-G])\d+$/.exec(c.getAttribute('r') || '');
@@ -155,8 +160,8 @@ main{touch-action:none;overscroll-behavior:none}section{max-width:min(91%,670px)
         const type = c.getAttribute('t');
         out[col[1].charCodeAt(0) - 65] = type === 's' ? (shared[Number(v)] ?? '') : type === 'inlineStr' ? str(c) : v;
       }
-      return out;
-    });
+      lines.push(out);
+    }
     if (lines.length > 6000) throw err('表格行数过多，请去掉词库下方不必要的格式或拆分文档。');
     return lines.map(line => line.map(quoted).join(',')).join('\r\n');
   };
@@ -164,7 +169,7 @@ main{touch-action:none;overscroll-behavior:none}section{max-width:min(91%,670px)
 </script><script>const MOM="<path d=\"M-26 14Q-25-28 0-28T26 14Q25 28 0 29Q-26 28-26 14\" fill=\"#643950\"/><path d=\"M-19 26Q-16 13 0 13T19 26Q0 40-19 26\" fill=\"#ff7866\"/><circle cy=\"2\" r=\"19\" fill=\"#ffe3b5\"/><path d=\"M-21-1Q1-3 5-16Q12-2 21-2Q19-28 0-26Q-23-26-21-1\" fill=\"#643950\"/><circle cx=\"-7\" cy=\"3\" r=\"2\" fill=\"#54304c\"/><circle cx=\"7\" cy=\"3\" r=\"2\" fill=\"#54304c\"/><path d=\"M-4 10Q0 14 4 10\" stroke=\"#ae525c\" fill=\"none\" stroke-linecap=\"round\" stroke-width=\"2\"/>";
 'use strict';
 const $=id=>document.getElementById(id),scene=$('scene'),field=$('field'),menu=$('menu'),NS='http://www.w3.org/2000/svg',W=1440,H=1050;
-const KEY='starlight-snake-v1',CSV=['年级','册次','单元序号','单元名称','课本词序','英文单词','中文释义'];
+const KEY='starlight-snake-v1';
 const paints=[['warm','#ffe6a5','#573149'],['bubble','#e5d5ff','#462675'],['mint','#d2ffe7','#23485b'],['pink','#ffd8f0','#582e62'],['blue','#d8efff','#323d70']];
 const wordsOfUnit=()=>units[s.unit].words;
 const mod=(a,m)=>((a%m)+m)%m,delta=(a,m)=>mod(a+m/2,m)-m/2,dist=(a,b)=>Math.hypot(delta(a.x-b.x,W),delta(a.y-b.y,H)),clamp=(a,min,max)=>Math.max(min,Math.min(max,a));
@@ -173,24 +178,38 @@ function parseCSV(text){
 let rows=[],r=[],v='',quote=false,closed=false;
 text=text.replace(/^\uFEFF/,'').replace(/\r\n?/g,'\n');
 for(let i=0;i<text.length;i++){const c=text[i];if(quote){if(c==='"'){if(text[i+1]==='"'){v+='"';i++}else{quote=false;closed=true}}else v+=c;continue}
-if(c===','||c==='\n'){r.push(v.trim());v='';closed=false;if(c==='\n'){if(r.some(v=>v))rows.push(r);r=[]};continue}
+if(c===','||c==='\n'){r.push(v.trim());v='';closed=false;if(c==='\n'){rows.push(r);r=[]};continue}
 if(closed&&!/\s/.test(c))throw Error('引号后应为逗号或换行。');
 if(c==='"'){if(v.trim())throw Error('字段引号格式不正确。');quote=true;v=''}else v+=c}
 if(quote)throw Error('CSV 中有未关闭的引号。');r.push(v.trim());if(r.some(v=>v))rows.push(r);
-if(!rows.length||CSV.some((x,i)=>rows[0][i]!==x)||rows[0].length!==CSV.length)throw Error('CSV 表头不匹配，请使用词库模板的原有列名。');
-let groups=new Map();
-for(let i=1;i<rows.length;i++){
-const [g,b,u,title,p,raw,meaning]=rows[i],w=(raw||'').toLowerCase();
-if(!rows[i].some(Boolean))continue;
-if(!w&&!p)continue;
-if(!/^[1-6]$/.test(g)||!['上册','下册'].includes(b)||!/^\d{1,4}$/.test(u)||Number(u)<1||!/^\d{1,4}$/.test(p)||Number(p)<1||!/^[a-z]{1,32}$/.test(w))throw Error('第 '+(i+1)+' 条记录无效：请检查年级、册次、单元、词序和完整英文单词（1–32 个英文字母）。');
-let key=g+':'+b+':'+Number(u);if(!groups.has(key))groups.set(key,{g:Number(g),b,u:Number(u),title,words:[]});
-let group=groups.get(key);
-if(title&&group.title&&group.title!==title)throw Error('第 '+(i+1)+' 条记录：同一单元的名称不一致。');
-if(group.words.some(z=>z.pos===Number(p)||z.word===w))throw Error('第 '+(i+1)+' 条记录：单元内有重复的词序或单词。');
-if(title&&!group.title)group.title=title;
-group.words.push({word:w,meaning:meaning||'',pos:Number(p)});
-}return [...groups.values()].sort((a,b)=>a.g-b.g||(['上册','下册'].indexOf(a.b)-['上册','下册'].indexOf(b.b))||a.u-b.u).map(g=>({...g,title:g.title||('Unit '+g.u),words:g.words.sort((a,b)=>a.pos-b.pos)}));
+const headerIndex=rows.findIndex(row=>row.some(Boolean));
+const headers=rows[headerIndex]||[];
+const column=(...names)=>headers.findIndex(v=>names.includes(v.normalize('NFKC').replace(/\s/g,'')));
+const columns=[column('年级'),column('册次'),column('单元序号','单元'),column('英文单词','单词','英文'),column('中文释义','中文','释义')];
+if(columns.slice(0,4).some(i=>i<0))throw Error('表头需要：年级、册次、单元、英文单词。中文释义可留空。');
+const [ig,ib,iu,iw,im]=columns;
+const groups=new Map(),norm=x=>x.normalize('NFKC').trim();
+for(let i=headerIndex+1;i<rows.length;i++){
+const row=rows[i],get=j=>norm(row[j]||''),raw=get(iw);
+if(!raw)continue;
+const grade=get(ig).replace(/^第/,'').replace(/\s/g,'').replace(/年级$/,''),ch='一二三四五六'.indexOf(grade);
+const g=/^[1-6]$/.test(grade)?Number(grade):(grade.length===1&&ch>=0?ch+1:0);
+const v=get(ib),b=v==='上'?'上册':v==='下'?'下册':v;
+const unit=/^(?:unit\s*|第\s*)?(\d{1,4})(?:\s*单元)?$/i.exec(get(iu));
+const label=raw.toLowerCase().replace(/[‘’]/g,"'").replace(/[‐‑–]/g,'-').replace(/\s+/g,' ');
+const w=label.replace(/[^a-z]/g,'');
+const invalid=msg=>{throw Error('词库第 '+(i+1)+' 行：'+msg)};
+if(!g)invalid('年级请填 1–6，或写「一年级」到「六年级」。');
+if(!['上册','下册'].includes(b))invalid('册次请填「上册」或「下册」。');
+if(!unit||Number(unit[1])<1)invalid('单元请填正整数，也可写「Unit 1」。');
+if(!/^[a-z]+(?:[ '-][a-z]+)*$/.test(label)||w.length>32)invalid('英文需由字母组成（最多 32 个字母），可带空格、连字符或撇号。');
+const u=Number(unit[1]), key=g+':'+b+':'+u;
+if(!groups.has(key))groups.set(key,{g,b,u,title:'Unit '+u,words:[]});
+const group=groups.get(key);
+if(group.words.some(z=>(z.label||z.word)===label))invalid('同一单元内有重复词条：'+label+'。');
+group.words.push({word:w,label,meaning:im<0?'':get(im),pos:group.words.length+1});
+}
+return [...groups.values()].sort((a,b)=>a.g-b.g||(['上册','下册'].indexOf(a.b)-['上册','下册'].indexOf(b.b))||a.u-b.u);
 }
 let persisted;try{persisted=JSON.parse(localStorage.getItem(KEY)||'null')}catch{}
 let units=persisted?.units||[],s=persisted?.s||null,phase='idle',visible=true,saveClock=0,gen=0,aim=0,angle=0,x=720,y=580,moved=0,trail=[],letters=[],overlap=new Set(),radius=34.44,driftTime=0,simTime=0,feedback='',feedbackEnd=0,last=0,particles=[],nextAction=null;
@@ -201,7 +220,7 @@ function save(){try{localStorage.setItem(KEY,JSON.stringify({units,s}));return t
 function considerImport(incoming){
 if(!incoming.length)return false;
 if(!s){units=incoming;resetState();return true}
-const signature=u=>JSON.stringify([u.g,u.b,u.u,u.words.map(w=>w.word)]);
+const signature=u=>JSON.stringify([u.g,u.b,u.u,u.words.map(w=>w.label||w.word)]);
 const preservesPrefix=incoming.length>s.unit&&units.slice(0,s.unit+1).every((u,i)=>signature(u)===signature(incoming[i]));
 if(preservesPrefix){units=incoming;if(s.done&&s.unit+1<units.length)s.done=false;save();return true}
 return false
@@ -274,10 +293,12 @@ let target=moved-i*(radius*2+5);for(let j=1;j<trail.length;j++){let a=trail[j-1]
 let trailStep=-100;
 function draw(){
 if(!s||s.cleared||s.done)return;
-const cur=current(),waiting=phase==='read'||phase==='burst',r=s.repair,c=cur.c??s.i,p=paint(c),word=cur.word,w=word.length,spacing=Math.min(75,1080/w);
+const cur=current(),waiting=phase==='read'||phase==='burst',r=s.repair,c=cur.c??s.i,p=paint(c),word=cur.word,w=word.length,label=cur.label||word;
+const spaces=Array.from(label.matchAll(/[ '-]/g),m=>label.slice(0,m.index).replace(/[^a-z]/g,'').length);
+const span=w+spaces.length*.38,spacing=Math.min(75,1080/span);
 let hud='';
 for(let i=0;i<w;i++){
-let occupied=i<s.step&&phase!=='burst',pos=720+(i-(w-1)/2)*spacing;
+let occupied=i<s.step&&phase!=='burst',pos=720+(i+spaces.filter(n=>n<=i).length*.38-(span-1)/2)*spacing;
 hud+='<g transform="translate('+pos+' 163)" fill="'+(occupied||i===s.step?p[1]:'#736da4')+'">'+(occupied?'<text y="15" font-family="Trebuchet MS, DejaVu Sans, sans-serif" font-size="'+Math.min(53,spacing*.88)+'">'+word[i]+'</text>':'')+'<rect x="'+(-spacing*.36)+'" y="29" width="'+spacing*.72+'" height="5" rx="2.5"/></g>'
 }
 let art='';
@@ -289,7 +310,7 @@ if(hx<radius)xx.push(hx+W);if(hx>W-radius)xx.push(hx-W);if(hy<radius)yy.push(hy+
 for(let xx1 of xx)for(let yy1 of yy)art+='<use href="#snakeFace" transform="translate('+xx1.toFixed(2)+' '+yy1.toFixed(2)+') rotate('+(angle*180/Math.PI+22).toFixed(1)+') scale('+(radius/41)+')"/>';
 particles=particles.filter(q=>q.end>simTime);for(const q of particles){const t=(simTime-q.start)/(q.end-q.start),speed=Math.sin(t*1.57);art+='<circle cx="'+(q.x+q.vx*speed).toFixed(2)+'" cy="'+(q.y+q.vy*speed).toFixed(2)+'" r="'+(q.r*(1-t*.6)).toFixed(1)+'" fill="'+q.color+'" opacity="'+(1-t).toFixed(2)+'"/>'}
 field.innerHTML=hud+art;
-$('status').textContent=feedbackEnd>simTime?feedback:waiting?(phase==='read'?'拼对啦！ '+word:'护盾散开了，先拼回 '+word):r?'修复护盾 · Complete '+word:'';
+$('status').textContent=feedbackEnd>simTime?feedback:waiting?(phase==='read'?'拼对啦！ '+label:'护盾散开了，先拼回 '+label):r?'修复护盾 · Complete '+label:'';
 }
 function burst(p,color,amount=15,span=115){
 for(let i=0;i<amount;i++){let a=Math.random()*6.28,k=span*(.25+.75*Math.random());particles.push({x:mod(p.x,W),y:mod(p.y,H),r:2+Math.random()*6,vx:k*Math.cos(a),vy:k*Math.sin(a),color:i%2?color:'#fff7d7',start:simTime,end:simTime+550+Math.random()*300})}
@@ -319,7 +340,7 @@ a.live=false;s.step++;burst(a,paint(current().c??s.i)[1]);stageHUD();
 if(s.step===current().word.length){
 phase='read';pointer=null;for(const t of letters)t.live=false;
 feedbackEnd=0;draw();
-const word=current().word;setTimeout(()=>{if(phase==='read')speak([...word,word],settle)},410);
+const cur=current();setTimeout(()=>{if(phase==='read')speak([...cur.word,cur.label||cur.word],settle)},410);
 }else save();return
 }
 a.wobble=simTime+470;feedback='先找 '+want+(s.repair?' · 修复不扣次数':'');feedbackEnd=simTime+1000;
@@ -362,7 +383,7 @@ if(e.altKey||e.ctrlKey||e.metaKey)return;const k=e.key.length===1?e.key.toLowerC
 if(phase==='play'&&Object.hasOwn(keyAngles,k)){e.preventDefault();aim=keyAngles[k]}
 });
 $('pause').onclick=pause;
-$('clue').onclick=()=>{if(phase==='play')speak([current().word])};
+$('clue').onclick=()=>{if(phase==='play')speak([current().label||current().word])};
 $('primary').onclick=()=>nextAction?.();
 $('reset').onclick=()=>{phase='pause';show('字母泡泡岛','重开当前单元？','本单元已获分数和用时会重置。','确认重开',()=>{resetState(s.unit,s.unitStart);seedRound();begin()},false);$('continue').hidden=false};
 $('continue').onclick=begin;
