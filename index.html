@@ -56,7 +56,7 @@ aside:not([hidden]){position:absolute;inset:0;background:#141231a8;backdrop-filt
 <text x="84" y="11" font-size="31" id="meaning"></text><g transform="translate(153 0)" stroke="#d4caff" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round"><path d="M-14-5H-8L0-12V12L-8 5H-14Z" fill="#d4caff"/><path d="M7-6Q13 0 7 6M13-12Q25 0 13 12" fill="none"/></g></g>
 </g><g id="slots" pointer-events="none"></g><g id="arena" clip-path="url(#playBounds)" pointer-events="none"><g id="field"></g></g><g id="footHud" pointer-events="none" transform="translate(720 953)"><rect x="-140" y="-29" width="274" height="58" rx="29" fill="#1d1c49" fill-opacity=".25" stroke-opacity=".44" stroke="#7065aa" stroke-width="2"/><text x="-80" y="10" fill="#fff4dc" id="hint" font-size="26">先找 <tspan fill="#ffdb76" font-size="32">t</tspan></text><path stroke="#575486" stroke-width="2" d="M-15-12V12"/>
 <path id="life0" transform="translate(20 0)" d="M0 13Q-18 1-14-8Q-10-17 0-9Q10-17 14-8Q18 1 0 13" fill="#ff7e83" stroke="#ffb4a0" stroke-width="1.6"/><path id="life1" transform="translate(62 0)" d="M0 13Q-18 1-14-8Q-10-17 0-9Q10-17 14-8Q18 1 0 13" fill="#ff7e83" stroke="#ffb4a0" stroke-width="1.6"/><path id="life2" transform="translate(104 0)" d="M0 13Q-18 1-14-8Q-10-17 0-9Q10-17 14-8Q18 1 0 13" fill="#ff7e83" stroke="#ffb4a0" stroke-width="1.6"/></g><text id="status" x="720" y="262" font-size="24" stroke="#292455" stroke-width="5" paint-order="stroke" fill="#fff5c0"></text><text id="controlsHint" x="720" y="1025" fill="#dbd4ff" font-size="18" letter-spacing="1.3">滑动控制方向 · 键盘方向键 / WASD</text></svg>
-<aside id="menu" hidden><section role="dialog" aria-modal="true" aria-labelledby="menuTitle"><small id="menuLabel">字母泡泡岛 · 星空邮局</small><h2 id="menuTitle">星空邮局</h2><p id="menuInfo"></p><div class="controls"><button id="primary">开始送信</button><button id="reset">重新开始</button><button hidden id="continue">返回游戏</button><button hidden id="cancelImport">保留原词库</button><button id="import">导入词库</button></div><small id="audioInfo" role="status" hidden></small><small id="buildVersion">版本 12.17-C</small></section></aside><input hidden type="file" id="upload" accept=".csv,.xlsx"></input>
+<aside id="menu" hidden><section role="dialog" aria-modal="true" aria-labelledby="menuTitle"><small id="menuLabel">字母泡泡岛 · 星空邮局</small><h2 id="menuTitle">星空邮局</h2><p id="menuInfo"></p><div class="controls"><button id="primary">开始送信</button><button id="reset">重新开始</button><button hidden id="continue">返回游戏</button><button hidden id="cancelImport">保留原词库</button><button id="import">导入词库</button></div><small id="audioInfo" role="status" hidden></small><small id="buildVersion">版本 12.17-D</small></section></aside><input hidden type="file" id="upload" accept=".csv,.xlsx"></input>
 </main><script>(function () {
   'use strict';
   const UTF = new TextDecoder('utf-8');
@@ -260,9 +260,23 @@ fitScene();centerReset();spawn();draw()
 }
 function show(label,title,copy,button,fn,reset=true){scene.inert=true;menu.hidden=false;$('menuLabel').textContent=label;$('menuTitle').textContent=title;$('menuInfo').textContent=copy;$('primary').textContent=button;$('reset').hidden=!reset;$('import').hidden=!units.length;nextAction=fn;$('primary').focus({preventScroll:true})}
 function unshow(){menu.hidden=true;scene.inert=false}
-function begin(){if(!s)return;primeMobileAudio();unshow();phase='play';last=performance.now()}
+let introducedWord=null;
+function allowPlay(){phase='play';last=performance.now();frameDebt=0;draw()}
+function previewWord(force=false){
+ const cur=current();
+ if(!cur)return;
+ if(!force&&introducedWord===cur){allowPlay();return}
+ phase='intro';pointer=null;feedbackEnd=0;draw();
+ enqueueAudio('intro',[{text:cur.label||cur.word}],ok=>{
+  if(phase!=='intro')return;
+  introducedWord=cur;
+  if(!ok){feedback='没听到？点顶部喇叭重听';feedbackEnd=simTime+2300}
+  allowPlay();
+ });
+}
+function begin(){if(!s||!current())return;primeMobileAudio();unshow();previewWord()}
 function displayHome(){
-phase='idle';
+phase='idle';introducedWord=null;
 if(!units.length){field.replaceChildren();$('slots').replaceChildren();$('status').textContent='';$('_hud').setAttribute('visibility','hidden');
 show('字母泡泡岛 · 星空邮局','先导入词库','目前还没有课本单词。填写词库模板后，导入 Excel（.xlsx）或 UTF-8 CSV。','导入词库',()=>$('upload').click(),false);return}
 $('_hud').setAttribute('visibility','visible');
@@ -271,7 +285,7 @@ if(s.i>=s.order.length)s.cleared=true;
 if(s.lives===0){s.lives=3;s.step=0;save()}
 if(s.cleared||s.done){displayResults();return}
 seedRound();
-show('字母泡泡岛 · '+units[s.unit].title,'星空邮局','手指在任意空白处滑动，蛇就往那个方向走。\n电脑可用方向键或 WASD。先找发光的字母。','开始送信',begin,false)
+show('字母泡泡岛 · '+units[s.unit].title,'星空邮局','手指在任意空白处滑动，蛇就往那个方向走。\n电脑可用方向键或 WASD。先听单词，再找发光的字母。','开始送信',begin,false)
 }
 function displayResults(){
 phase='result';save();
@@ -282,9 +296,10 @@ else{s.done=true;displayResults()}
 },false)
 }
 function pause(){
-if(!['play','countdown'].includes(phase))return;
+if(!['play','intro','countdown'].includes(phase))return;
 phase='pause';pointer=null;
-for(let i=pendingAudio.length-1;i>=0;i--)if(pendingAudio[i].kind==='pickup')pendingAudio.splice(i,1);
+pendingAudio.length=0;
+if(activeAudio){const a=activeAudio;activeAudio=null;a.stop?.();if(stopSpeech)stopSpeech()}
 save();show('字母泡泡岛','休息一下','当前进度已保留。','继续送信',begin)
 }
 const ring=(color)=>'<g class="pulse" transform="scale('+radius/35+')"><circle r="85" fill="url(#gold)" opacity=".83"/><circle r="47" stroke="'+color+'" stroke-width="2.4" fill="none"/><circle r="54" stroke="'+color+'" stroke-opacity=".65" stroke-width="1.4" fill="none" stroke-dasharray="2 8"/><use href="#spark" x="38" y="-28" fill="'+color+'" transform="scale(.9)"/></g>';
@@ -438,7 +453,7 @@ hud+='<g transform="translate('+pos+' '+(slotY+row*slotGap)+')" fill="'+(occupie
 }
 if(recentSlots!==hud){recentSlots=hud;$('slots').innerHTML=hud}
 paintFrame(waiting,word,c);
-const banner=feedbackEnd>simTime?feedback:waiting?(phase==='read'?'拼对啦！ '+label:'护盾散开了，先拼回 '+label):r?'修复护盾 · Complete '+label:'';
+const banner=phase==='intro'?'先听单词…':feedbackEnd>simTime?feedback:waiting?(phase==='read'?'拼对啦！ '+label:'护盾散开了，先拼回 '+label):r?'修复护盾 · Complete '+label:'';
 if(banner!==recentStatus){recentStatus=banner;$('status').textContent=banner}
 }
 function burst(p,color,amount=15,span=115){
@@ -643,7 +658,7 @@ const w=current(),repair=s.repair;
 if(repair){s.shields.push(repair);s.repair=null;s.step=0;s.lives=3}
 else{s.shields.push({...w,c:s.i%paints.length});s.score+=10;s.i++;s.step=0;s.lives=3}
 if(s.i>=s.order.length){s.msTotal=(s.msTotal||0)+s.ms;s.cleared=true;displayResults()}
-else {save();fitScene();spawn();feedback=repair?'护盾修好了！':'＋10 分';feedbackEnd=simTime+900;phase='play';last=performance.now();draw()}
+else {save();fitScene();spawn();previewWord(true)}
 }
 function hit(a){
 if(!a.live||phase!=='play')return;
@@ -664,8 +679,8 @@ a.wobble=simTime+470;feedback='先找 '+want+(s.repair?' · 修复不扣次数':
 if(s.repair)return;
 s.lives--;stageHUD();
 if(s.lives>0){save();return}
-if(!s.shields.length){save();phase='lost';show('这一轮结束','再试一次吧','这个单词的三次机会用完了。已得分数保留，从当前词重新开始。','重试这个单词',()=>{s.step=0;s.lives=3;seedRound();save();begin()},false);return}
-const p=tail(s.step+1);s.repair=s.shields.pop();s.step=0;s.lives=3;phase='burst';pointer=null;burst(p,'#ddbbff',31,217);feedbackEnd=0;save();setTimeout(()=>{if(phase==='burst'){fitScene();spawn();phase='play';last=performance.now()}},850)
+if(!s.shields.length){save();phase='lost';show('这一轮结束','再试一次吧','这个单词的三次机会用完了。已得分数保留，从当前词重新开始。','重试这个单词',()=>{s.step=0;s.lives=3;introducedWord=null;seedRound();save();begin()},false);return}
+const p=tail(s.step+1);s.repair=s.shields.pop();s.step=0;s.lives=3;phase='burst';pointer=null;burst(p,'#ddbbff',31,217);feedbackEnd=0;save();setTimeout(()=>{if(phase==='burst'){fitScene();spawn();previewWord(true)}},850)
 }
 function simulate(dt){
 simTime+=dt*1000;
@@ -729,7 +744,7 @@ show('词库更新','替换词库？','当前单元的单词已变更，替换�
 };
 $('cancelImport').onclick=displayHome;
 const _show=show;show=function(...args){$('continue').hidden=true;$('cancelImport').hidden=true;return _show(...args)};
-document.addEventListener('visibilitychange',()=>{visible=!document.hidden;if(!visible){if(phase==='play')pause();save()}});
+document.addEventListener('visibilitychange',()=>{visible=!document.hidden;if(!visible){if(phase==='play'||phase==='intro')pause();save()}});
 window.addEventListener('pagehide',save);
 if(s?.lives===0){s.lives=3;s.step=0;save()}
 if(s&&!s.cleared&&!s.done&&current()&&s.step>=current().word.length){s.step=current().word.length-1;save()}
